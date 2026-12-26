@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isSupabaseConfigured, supabase } from './supabase';
 import { MASJID_ID } from './mockData';
-import { FUNDS } from './constants';
 import { CHANDA_FUND } from './chanda';
 
 export interface CustomFund {
@@ -21,6 +20,7 @@ const LEGACY_KEY = 'custom-fund-types';
 
 export function useFundList() {
   const [custom, setCustom] = useState<CustomFund[]>([]);
+  const [builtin, setBuiltin] = useState<CustomFund[]>([]);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
@@ -48,12 +48,18 @@ export function useFundList() {
 
       const { data, error } = await supabase!
         .from('fund_types')
-        .select('name, restricted')
+        .select('name, restricted, built_in')
         .eq('masjid_id', MASJID_ID)
         .order('created_at');
       if (!active) return;
       if (!error && data) {
-        setCustom(data.map((r) => ({ name: r.name as string, restricted: !!r.restricted })));
+        const rows = data.map((r) => ({
+          name: r.name as string,
+          restricted: !!r.restricted,
+          built_in: !!r.built_in,
+        }));
+        setBuiltin(rows.filter((r) => r.built_in).map(({ name, restricted }) => ({ name, restricted })));
+        setCustom(rows.filter((r) => !r.built_in).map(({ name, restricted }) => ({ name, restricted })));
       }
     }
 
@@ -75,14 +81,19 @@ export function useFundList() {
     };
   }, []);
 
+  const exists = useCallback(
+    (name: string) =>
+      [...builtin.map((f) => f.name), ...custom.map((f) => f.name)].some(
+        (f) => f.toLowerCase() === name.toLowerCase(),
+      ),
+    [builtin, custom],
+  );
+
   const add = useCallback(
     async (name: string, restricted: boolean): Promise<boolean> => {
       const trimmed = name.trim();
       if (!trimmed) return false;
-      const exists = [...FUNDS, CHANDA_FUND, ...custom.map((f) => f.name)].some(
-        (f) => f.toLowerCase() === trimmed.toLowerCase(),
-      );
-      if (exists) return false;
+      if (exists(trimmed)) return false;
       setCustom((prev) => [...prev, { name: trimmed, restricted }]);
       if (!isSupabaseConfigured || !supabase) return true;
       const { error } = await supabase
@@ -94,7 +105,35 @@ export function useFundList() {
       }
       return true;
     },
-    [custom],
+    [exists],
+  );
+
+  const update = useCallback(
+    async (originalName: string, name: string, restricted: boolean): Promise<boolean> => {
+      const trimmed = name.trim();
+      if (!trimmed) return false;
+      if (trimmed.toLowerCase() !== originalName.toLowerCase() && exists(trimmed)) return false;
+      const snapshot = { name: originalName, restricted };
+      const apply = (list: CustomFund[]) =>
+        list.map((f) => (f.name === originalName ? { name: trimmed, restricted } : f));
+      setBuiltin((prev) => apply(prev));
+      setCustom((prev) => apply(prev));
+      if (!isSupabaseConfigured || !supabase) return true;
+      const { error } = await supabase
+        .from('fund_types')
+        .update({ name: trimmed, restricted })
+        .eq('masjid_id', MASJID_ID)
+        .eq('name', originalName);
+      if (error) {
+        const revert = (list: CustomFund[]) =>
+          list.map((f) => (f.name === trimmed ? snapshot : f));
+        setBuiltin((prev) => revert(prev));
+        setCustom((prev) => revert(prev));
+        return false;
+      }
+      return true;
+    },
+    [exists],
   );
 
   const remove = useCallback(async (name: string): Promise<boolean> => {
@@ -113,13 +152,13 @@ export function useFundList() {
   }, []);
 
   const all: FundEntry[] = [
+    ...builtin.map((f) => ({ name: f.name, restricted: f.restricted, base: f.name })),
     { name: CHANDA_FUND, restricted: false, base: null },
-    ...FUNDS.map((f) => ({ name: f, restricted: f === 'Zakat', base: f })),
     ...custom.map((c) => ({ name: c.name, restricted: c.restricted, base: null })),
   ];
 
   const allNames = all.map((a) => a.name);
   const restrictedNames = all.filter((a) => a.restricted).map((a) => a.name);
 
-  return { custom, all, allNames, restrictedNames, add, remove };
+  return { custom, all, allNames, restrictedNames, add, update, remove };
 }

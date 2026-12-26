@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   HandCoins, ClipboardList, ReceiptText, ChartBar as BarChart3, Plus, Printer, Search,
   TriangleAlert as AlertTriangle, Loader as Loader2, Share2, Download, Settings2, Trash2, Lock,
+  Pencil, X, Check,
 } from 'lucide-react';
 import { PageHeader, Modal } from '../components/ui';
 import { useToast } from '../components/Toast';
@@ -1482,6 +1483,40 @@ function FundManagerModal({
   const toast = useToast();
   const [name, setName] = useState('');
   const [restricted, setRestricted] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editRestricted, setEditRestricted] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  function startEdit(f: FundEntry) {
+    setEditing(f.name);
+    setEditName(f.name);
+    setEditRestricted(f.restricted);
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setEditName('');
+    setEditRestricted(false);
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    const trimmed = editName.trim();
+    if (!trimmed) {
+      toast('error', 'Fund name cannot be empty.');
+      return;
+    }
+    setSaving(true);
+    const ok = await fundList.update(editing, trimmed, editRestricted);
+    setSaving(false);
+    if (!ok) {
+      toast('error', `Could not update fund "${trimmed}". It may already exist.`);
+      return;
+    }
+    toast('success', `Fund "${editing}" updated.`);
+    cancelEdit();
+  }
 
   async function add() {
     const trimmed = name.trim();
@@ -1531,16 +1566,41 @@ function FundManagerModal({
               </tr>
             </thead>
             <tbody className="divide-y divide-ivory-200">
-              {fundList.all.map((f) => (
+              {fundList.all.map((f) => {
+                const isEditing = editing === f.name;
+                return (
                 <tr key={f.base ?? f.name}>
                   <td className="table-td font-medium text-slate-800">
-                    <span className="inline-flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: fundColor(f.base ?? f.name) }} />
-                      {f.name}
-                    </span>
+                    {isEditing ? (
+                      <input
+                        className="input max-w-xs"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void saveEdit();
+                          if (e.key === 'Escape') cancelEdit();
+                        }}
+                        autoFocus
+                      />
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: fundColor(f.base ?? f.name) }} />
+                        {f.name}
+                      </span>
+                    )}
                   </td>
                   <td className="table-td">
-                    {f.restricted ? (
+                    {isEditing ? (
+                      <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-brand-700"
+                          checked={editRestricted}
+                          onChange={(e) => setEditRestricted(e.target.checked)}
+                        />
+                        Restricted fund
+                      </label>
+                    ) : f.restricted ? (
                       <span className="badge bg-amber-50 text-amber-700 ring-1 ring-amber-200">
                         <Lock className="mr-1 h-3 w-3" /> Restricted
                       </span>
@@ -1549,22 +1609,57 @@ function FundManagerModal({
                     )}
                   </td>
                   <td className="table-td text-right">
-                    {f.base === null && f.name !== CHANDA_FUND && (
-                      <button
-                        onClick={async () => {
-                          const ok = await fundList.remove(f.name);
-                          if (ok) toast('success', `Fund "${f.name}" removed.`);
-                          else toast('error', `Could not remove fund "${f.name}".`);
-                        }}
-                        className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
-                        title="Remove custom fund"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    )}
+                    <div className="inline-flex items-center justify-end gap-1">
+                      {isEditing ? (
+                        <>
+                          <button
+                            onClick={() => void saveEdit()}
+                            disabled={saving}
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 disabled:opacity-50"
+                            title="Save changes"
+                          >
+                            <Check className="h-4 w-4" /> Save
+                          </button>
+                          <button
+                            onClick={cancelEdit}
+                            disabled={saving}
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-50"
+                            title="Cancel editing"
+                          >
+                            <X className="h-4 w-4" /> Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          {f.name !== CHANDA_FUND && (
+                            <button
+                              onClick={() => startEdit(f)}
+                              className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-700"
+                              title="Edit fund name or type"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                          )}
+                          {f.base === null && f.name !== CHANDA_FUND && (
+                            <button
+                              onClick={async () => {
+                                const ok = await fundList.remove(f.name);
+                                if (ok) toast('success', `Fund "${f.name}" removed.`);
+                                else toast('error', `Could not remove fund "${f.name}".`);
+                              }}
+                              className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                              title="Remove custom fund"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
