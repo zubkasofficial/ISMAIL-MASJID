@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MoonStar, Mail, ShieldCheck, Eye, EyeOff, Users, Tv, ArrowLeft, Loader as Loader2, KeyRound, LogIn, Delete, CircleCheck as CheckCircle2 } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { useAuth } from '../lib/auth';
-import { hasPin } from '../lib/pinAuth';
+import { hasPin, hasPinCached } from '../lib/pinAuth';
 import { useMasjidProfile } from '../lib/masjidProfile';
 import { useToast } from '../components/Toast';
 
@@ -22,7 +22,22 @@ export default function Login() {
   const [showPin, setShowPin] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
   const pinRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const pinConfigured = hasPin();
+  // Starts from the cached value, then confirms against the database so a
+  // refresh always reflects the saved PIN.
+  const [pinConfigured, setPinConfigured] = useState(hasPinCached);
+  useEffect(() => {
+    let active = true;
+    hasPin()
+      .then((ok) => {
+        if (active) setPinConfigured(ok);
+      })
+      .catch(() => {
+        // keep cached value; sign-in still verifies against the DB
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Forgot PIN flow state
   const [email, setEmail] = useState('');

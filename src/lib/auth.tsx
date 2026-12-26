@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from './supabase';
-import { verifyPin, hasPin, savePin, hashPin } from './pinAuth';
+import { verifyPin, hasPin, savePin, hashPin, hasPinCached } from './pinAuth';
 import { loadUsers, SUPER_ADMIN_ID, MODULES, type AppUser, type ModuleKey } from './userStore';
 import type { UserRole } from './types';
 
@@ -88,9 +88,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signInWithPin(pin: string) {
-    if (!hasPin() && loadUsers().length === 0) throw new Error('PIN_NOT_SET');
+    const users = loadUsers();
+    const pinConfigured = await hasPin();
+    if (!pinConfigured && !hasPinCached() && users.length === 0) throw new Error('PIN_NOT_SET');
     const entered = await hashPin(pin);
-    const match = loadUsers().find((u) => u.active && u.pinHash === entered);
+    const match = users.find((u) => u.active && u.pinHash === entered);
     if (match) {
       startSession(match.id);
       return;

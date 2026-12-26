@@ -8,7 +8,7 @@ import { PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { getMasjid, updateMasjidProfile } from '../lib/dataService';
 import { useMasjidProfile } from '../lib/masjidProfile';
-import { hasPin, savePin, removePin } from '../lib/pinAuth';
+import { hasPin, hasPinCached } from '../lib/pinAuth';
 import UsersPermissions from '../components/UsersPermissions';
 import type { Masjid } from '../lib/types';
 
@@ -26,10 +26,18 @@ export default function SettingsPage() {
   const [currency, setCurrency] = useState('INR');
   const [prefix, setPrefix] = useState('');
 
-  const [pinEnabled, setPinEnabled] = useState(hasPin());
+  const [pinEnabled, setPinEnabled] = useState(hasPinCached);
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [showNewPin, setShowNewPin] = useState(false);
+
+  useEffect(() => {
+    hasPin()
+      .then(setPinEnabled)
+      .catch(() => {
+        // keep cached value when the check fails
+      });
+  }, []);
 
   useEffect(() => {
     if (profile) {
@@ -123,22 +131,36 @@ export default function SettingsPage() {
     }
   }
 
-  function handleSavePin() {
+  async function handleSavePin() {
     if (newPin.length !== 6 || confirmPin.length !== 6) return toast('error', 'Both PIN fields must be exactly 6 digits.');
     if (newPin !== confirmPin) return toast('error', 'PINs do not match. Please re-enter them.');
-    savePin(newPin);
-    setPinEnabled(true);
-    setNewPin('');
-    setConfirmPin('');
-    toast('success', '6-digit login PIN saved. You can now sign in with it on the Login page.');
+    setSaving(true);
+    try {
+      await savePin(newPin);
+      setPinEnabled(true);
+      setNewPin('');
+      setConfirmPin('');
+      toast('success', '6-digit login PIN saved. You can now sign in with it on the Login page.');
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Could not save the PIN.');
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function handleRemovePin() {
-    removePin();
-    setPinEnabled(false);
-    setNewPin('');
-    setConfirmPin('');
-    toast('success', 'Login PIN removed. PIN sign-in is now disabled.');
+  async function handleRemovePin() {
+    setSaving(true);
+    try {
+      await removePin();
+      setPinEnabled(false);
+      setNewPin('');
+      setConfirmPin('');
+      toast('success', 'Login PIN removed. PIN sign-in is now disabled.');
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Could not remove the PIN.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
