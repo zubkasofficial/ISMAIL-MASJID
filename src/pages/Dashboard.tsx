@@ -6,7 +6,7 @@ import { formatINR, formatDate, hijriDate, gregorianDate } from '../lib/format';
 import { FUND_COLORS, CUSTOM_FUND_COLOR } from '../lib/constants';
 import { useFundList, type FundEntry } from '../lib/customFunds';
 import { prayerTimes as mockPrayerTimes } from '../lib/mockData';
-import { applyBulkDay, readBulkSchedule, toISODate } from '../lib/bulkSchedule';
+import { useBulkSchedule, applyBulkDay, toISODate } from '../lib/bulkSchedule';
 import type { Donation, Expense } from '../lib/types';
 
 const fundColor = (fund: string): string =>
@@ -64,14 +64,14 @@ export default function Dashboard() {
 
 function WelcomeBanner() {
   const [now, setNow] = useState(new Date());
+  const { days: bulkDays } = useBulkSchedule();
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 30000);
     return () => window.clearInterval(t);
   }, []);
 
   const nextPrayer = useMemo(() => {
-    const bulk = readBulkSchedule();
-    const times = bulk.length ? applyBulkDay(mockPrayerTimes, now, bulk) : mockPrayerTimes;
+    const times = bulkDays.length ? applyBulkDay(mockPrayerTimes, now, bulkDays) : mockPrayerTimes;
     const waqts = times
       .filter((p) => p.iqamah)
       .map((p) => ({ name: p.prayer, time: p.iqamah! }))

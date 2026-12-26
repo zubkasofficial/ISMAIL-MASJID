@@ -364,6 +364,8 @@ function BulkScheduleTab({
   const saved = useBulkSchedule();
   const [startDate, setStartDate] = useState(toISODate(new Date()));
   const [numDays, setNumDays] = useState(30);
+  const [saving, setSaving] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [rows, setRows] = useState<BulkDay[]>(() =>
     generateBulkRows(toISODate(new Date()), 30, waqts, jumah, sunrise),
   );
@@ -386,14 +388,28 @@ function BulkScheduleTab({
     setDraft(null);
   }
 
-  function saveSchedule() {
-    saved.save(rows);
-    toast('success', `Saved ${rows.length}-day schedule. Home Page and TV Display now follow it.`);
+  async function saveSchedule() {
+    setSaving(true);
+    try {
+      await saved.save(rows);
+      toast('success', `Saved ${rows.length}-day schedule. Home Page and TV Display now follow it.`);
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Could not save schedule.');
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function clearSchedule() {
-    saved.clear();
-    toast('info', 'Saved schedule cleared. Daily Schedule timings are used again.');
+  async function clearSchedule() {
+    setClearing(true);
+    try {
+      await saved.clear();
+      toast('info', 'Saved schedule cleared. Daily Schedule timings are used again.');
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Could not clear schedule.');
+    } finally {
+      setClearing(false);
+    }
   }
 
   return (
@@ -431,11 +447,11 @@ function BulkScheduleTab({
             </div>
           </div>
           <div className="flex gap-2">
-            <button className="btn-secondary" onClick={clearSchedule} disabled={saved.days.length === 0}>
-              <Trash2 className="h-4 w-4" /> Clear Saved
+            <button className="btn-secondary" onClick={clearSchedule} disabled={clearing || saved.days.length === 0}>
+              <Trash2 className="h-4 w-4" /> {clearing ? 'Clearing...' : 'Clear Saved'}
             </button>
-            <button className="btn-primary" onClick={saveSchedule}>
-              <Save className="h-4 w-4" /> Save 30-Day Schedule
+            <button className="btn-primary" onClick={saveSchedule} disabled={saving}>
+              <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save 30-Day Schedule'}
             </button>
           </div>
         </div>

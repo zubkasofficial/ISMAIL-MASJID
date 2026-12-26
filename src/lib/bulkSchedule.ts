@@ -1,4 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { supabase, isSupabaseConfigured } from './supabase';
+import { MASJID_ID } from './mockData';
 import type { PrayerTime } from './types';
 
 export interface BulkPrayerTimes {
@@ -18,48 +20,147 @@ export interface BulkDay {
   sunrise: string;
 }
 
-const KEY = 'prayer-30-day-schedule';
-
-function read(): BulkDay[] {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (d): d is BulkDay => !!d && typeof d === 'object' && typeof (d as BulkDay).date === 'string',
-    );
-  } catch {
-    return [];
-  }
+// Row shape of the `prayer_schedule_days` table.
+interface ScheduleRow {
+  date: string;
+  fajr_adhan: string;
+  fajr_iqamah: string;
+  dhuhr_adhan: string;
+  dhuhr_iqamah: string;
+  jumah_adhan: string;
+  jumah_iqamah: string;
+  asr_adhan: string;
+  asr_iqamah: string;
+  maghrib_adhan: string;
+  maghrib_iqamah: string;
+  isha_adhan: string;
+  isha_iqamah: string;
+  sunrise: string;
 }
 
-function write(days: BulkDay[]) {
+const toRow = (d: BulkDay): ScheduleRow => ({
+  date: d.date,
+  fajr_adhan: d.fajr.adhan,
+  fajr_iqamah: d.fajr.iqamah,
+  dhuhr_adhan: d.dhuhr.adhan,
+  dhuhr_iqamah: d.dhuhr.iqamah,
+  jumah_adhan: d.jumah.adhan,
+  jumah_iqamah: d.jumah.iqamah,
+  asr_adhan: d.asr.adhan,
+  asr_iqamah: d.asr.iqamah,
+  maghrib_adhan: d.maghrib.adhan,
+  maghrib_iqamah: d.maghrib.iqamah,
+  isha_adhan: d.isha.adhan,
+  isha_iqamah: d.isha.iqamah,
+  sunrise: d.sunrise,
+});
+
+const fromRow = (r: ScheduleRow): BulkDay => ({
+  date: r.date,
+  fajr: { adhan: r.fajr_adhan, iqamah: r.fajr_iqamah },
+  dhuhr: { adhan: r.dhuhr_adhan, iqamah: r.dhuhr_iqamah },
+  jumah: { adhan: r.jumah_adhan, iqamah: r.jumah_iqamah },
+  asr: { adhan: r.asr_adhan, iqamah: r.asr_iqamah },
+  maghrib: { adhan: r.maghrib_adhan, iqamah: r.maghrib_iqamah },
+  isha: { adhan: r.isha_adhan, iqamah: r.isha_iqamah },
+  sunrise: r.sunrise,
+});
+
+const daySort = (a: BulkDay, b: BulkDay) => a.date.localeCompare(b.date);
+
+/** Load the saved schedule for this masjid from the database. Throws on failure. */
+export async function fetchBulkSchedule(): Promise<BulkDay[]> {
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase
+    .from('prayer_schedule_days')
+    .select('*')
+    .eq('masjid_id', MASJID_ID)
+    .order('date', { ascending: true });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as ScheduleRow[]).map(fromRow).sort(daySort);
+}
+
+/** Save the schedule to the database (upsert on date, per masjid). Throws on failure. */
+export async function saveBulkSchedule(days: BulkDay[]): Promise<number> {
+  if (!isSupabaseConfigured) throw new Error('Supabase is not configured.');
+  const rows = days.map(toRow);
+  const { error } = await supabase
+    .from('prayer_schedule_days')
+    .upsert(rows, { onConflict: 'masjid_id,date' });
+  if (error) throw new Error(error.message);
+  return rows.length;
+}
+
+/** Remove all saved days for this masjid. Throws on failure. */
+export async function clearBulkSchedule(): Promise<void> {
+  if (!isSupabaseConfigured) throw new Error('Supabase is not configured.');
+  const { error } = await supabase
+    .from('prayer_schedule_days')
+    .delete()
+    .eq('masjid_id', MASJID_ID);
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * Shared loader: fetches the schedule once and keeps it in memory so the
+ * manager, Home Page and TV Display all see the same saved data.
+ */
+let cache: BulkDay[] | null = null;
+const listeners = new Set<(days: BulkDay[]) => void>();
+
+// Legacy browser-storage key from before the schedule moved to the database.
+const LEGACY_KEY = 'prayer-30-day-schedule';
+
+function notify(next: BulkDay[]) {
+  cache = next;
+  listeners.forEach((l) => l(next));
+}
+
+// One-time migration: move a schedule saved in this browser into the database.
+async function migrateLegacy(): Promise<void> {
   try {
-    localStorage.setItem(KEY, JSON.stringify(days));
+    const raw = localStorage.getItem(LEGACY_KEY);
+    if (!raw) return;
+    localStorage.removeItem(LEGACY_KEY);
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length) {
+      await saveBulkSchedule(parsed as BulkDay[]);
+    }
   } catch {
-    // storage unavailable: caller keeps in-memory state
+    // best-effort; the old copy stays harmless if upload fails
   }
 }
 
 export function useBulkSchedule() {
-  const [days, setDays] = useState<BulkDay[]>(read);
+  const [days, setDays] = useState<BulkDay[]>(cache ?? []);
+  const [loading, setLoading] = useState(cache === null);
+
+  useEffect(() => {
+    const listener = (next: BulkDay[]) => setDays(next);
+    listeners.add(listener);
+    if (cache === null) {
+      migrateLegacy()
+        .then(fetchBulkSchedule)
+        .then((next) => notify(next))
+        .catch(() => notify([]))
+        .finally(() => setLoading(false));
+    }
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
 
   const save = useCallback((next: BulkDay[]) => {
-    setDays(next);
-    write(next);
+    notify(next);
+    return saveBulkSchedule(next);
   }, []);
 
   const clear = useCallback(() => {
-    setDays([]);
-    write([]);
+    notify([]);
+    return clearBulkSchedule();
   }, []);
 
-  return { days, save, clear };
-}
-
-export function readBulkSchedule(): BulkDay[] {
-  return read();
+  return { days, loading, save, clear };
 }
 
 export function toISODate(d: Date): string {

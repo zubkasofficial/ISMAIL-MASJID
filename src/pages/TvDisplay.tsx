@@ -8,7 +8,7 @@ import { getPrayerTimes, getAnnouncements, getMasjid, getSpecialSchedules } from
 import { useMasjidProfile } from '../lib/masjidProfile';
 import { hijriDate, gregorianDate } from '../lib/format';
 import { nextPrayerEvent, nextWaqt, formatTime12, countdownParts } from '../lib/prayer';
-import { applyBulkDay, readBulkSchedule, toISODate } from '../lib/bulkSchedule';
+import { useBulkSchedule, applyBulkDay, toISODate } from '../lib/bulkSchedule';
 import type { PrayerTime, SpecialSchedule, Announcement } from '../lib/types';
 
 export default function TvDisplay() {
@@ -94,12 +94,12 @@ function TvScreen({
   const [, navigate] = useLocation();
 
   // Override today's timings with the admin's saved 30-day schedule (if one exists for today).
+  const { days: savedDays } = useBulkSchedule();
   const effectiveTimes = useMemo(() => {
-    const days = readBulkSchedule();
-    return days.length ? applyBulkDay(prayerTimes, now, days) : prayerTimes;
+    return savedDays.length ? applyBulkDay(prayerTimes, now, savedDays) : prayerTimes;
     // Recompute when the calendar day changes, not every second.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prayerTimes, toISODate(now)]);
+  }, [prayerTimes, savedDays, toISODate(now)]);
 
   const waqts = useMemo(
     () => effectiveTimes.filter((p) => p.kind === 'waqt').sort((a, b) => a.sort - b.sort),
