@@ -8,7 +8,7 @@ import { PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { getMasjid, updateMasjidProfile } from '../lib/dataService';
 import { useMasjidProfile } from '../lib/masjidProfile';
-import { hasPin, hasPinCached } from '../lib/pinAuth';
+import { hasPin, hasPinCached, savePin, removePin } from '../lib/pinAuth';
 import UsersPermissions from '../components/UsersPermissions';
 import type { Masjid } from '../lib/types';
 

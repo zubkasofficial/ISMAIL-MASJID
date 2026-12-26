@@ -168,12 +168,14 @@ export function useBulkSchedule() {
 // provides every timing shown on the Home Page and TV Display.
 export function buildDayPrayerTimes(day: BulkDay): PrayerTime[] {
   const isFriday = new Date(day.date + 'T00:00:00').getDay() === 5;
-  const list: Array<[string, PrayerTime['kind'], string, string | null, number]> = [
+  type DayEntry = [string, PrayerTime['kind'], string, string | null, number];
+  const midday: DayEntry = isFriday
+    ? ["Jumu'ah", 'jumah', day.jumah.adhan, day.jumah.iqamah || null, 3]
+    : ['Dhuhr', 'waqt', day.dhuhr.adhan, day.dhuhr.iqamah || null, 3];
+  const list: DayEntry[] = [
     ['Fajr', 'waqt', day.fajr.adhan, day.fajr.iqamah || null, 1],
     ['Sunrise', 'sunrise', day.sunrise, null, 2],
-    ...(isFriday
-      ? ([["Jumu'ah", 'jumah', day.jumah.adhan, day.jumah.iqamah || null, 3]] as const)
-      : ([['Dhuhr', 'waqt', day.dhuhr.adhan, day.dhuhr.iqamah || null, 3]] as const)),
+    midday,
     ['Asr', 'waqt', day.asr.adhan, day.asr.iqamah || null, 4],
     ['Maghrib', 'waqt', day.maghrib.adhan, day.maghrib.iqamah || null, 5],
     ['Isha', 'waqt', day.isha.adhan, day.isha.iqamah || null, 6],
