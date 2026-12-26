@@ -53,10 +53,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null);
-      setLoading(false);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        setUser(data.session?.user ?? null);
+      })
+      .catch(() => {
+        // Network/other failure: fall back to the stored PIN session below.
+      })
+      .finally(() => {
+        // Restore the PIN session (startSession writes these keys on sign-in).
+        const active = window.localStorage.getItem(SESSION_KEY) === '1';
+        setDemo(active);
+        setSessionUserId(active ? window.localStorage.getItem(SESSION_USER_KEY) : null);
+        setLoading(false);
+      });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
     });

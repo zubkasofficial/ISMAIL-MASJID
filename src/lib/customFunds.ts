@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isSupabaseConfigured, supabase } from './supabase';
 import { MASJID_ID } from './mockData';
+import { FUNDS } from './constants';
 import { CHANDA_FUND } from './chanda';
 
 export interface CustomFund {
@@ -18,9 +19,12 @@ export interface FundEntry {
 // Legacy browser-storage key from before funds moved to the database.
 const LEGACY_KEY = 'custom-fund-types';
 
+const isBuiltinName = (name: string) =>
+  FUNDS.some((f) => f.toLowerCase() === name.trim().toLowerCase());
+
 export function useFundList() {
-  const [custom, setCustom] = useState<CustomFund[]>([]);
   const [builtin, setBuiltin] = useState<CustomFund[]>([]);
+  const [custom, setCustom] = useState<CustomFund[]>([]);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
@@ -48,19 +52,36 @@ export function useFundList() {
 
       const { data, error } = await supabase!
         .from('fund_types')
-        .select('name, restricted, built_in')
+        .select('name, restricted')
         .eq('masjid_id', MASJID_ID)
         .order('created_at');
       if (!active) return;
-      if (!error && data) {
-        const rows = data.map((r) => ({
-          name: r.name as string,
-          restricted: !!r.restricted,
-          built_in: !!r.built_in,
-        }));
-        setBuiltin(rows.filter((r) => r.built_in).map(({ name, restricted }) => ({ name, restricted })));
-        setCustom(rows.filter((r) => !r.built_in).map(({ name, restricted }) => ({ name, restricted })));
+      if (error || !data) {
+        // Even if the database is unreachable, keep the built-in funds visible.
+        setBuiltin(FUNDS.map((f) => ({ name: f, restricted: f === 'Zakat' })));
+        return;
       }
+
+      let rows = data.map((r) => ({ name: String(r.name), restricted: !!r.restricted }));
+
+      // Heal: re-insert built-in funds that are missing so they stay editable.
+      const have = new Set(rows.map((r) => r.name.trim().toLowerCase()));
+      const missing = FUNDS
+        .filter((f) => !have.has(f.toLowerCase()))
+        .map((f) => ({ masjid_id: MASJID_ID, name: f, restricted: f === 'Zakat' }));
+      if (missing.length) {
+        const { data: healed } = await supabase!
+          .from('fund_types')
+          .insert(missing)
+          .select('name, restricted');
+        if (healed) {
+          rows = [...rows, ...healed.map((r) => ({ name: String(r.name), restricted: !!r.restricted }))];
+        }
+      }
+      if (!active) return;
+
+      setBuiltin(rows.filter((r) => isBuiltinName(r.name)));
+      setCustom(rows.filter((r) => !isBuiltinName(r.name)));
     }
 
     void load();
@@ -119,12 +140,13 @@ export function useFundList() {
       setBuiltin((prev) => apply(prev));
       setCustom((prev) => apply(prev));
       if (!isSupabaseConfigured || !supabase) return true;
-      const { error } = await supabase
+      const { data: updated, error } = await supabase
         .from('fund_types')
         .update({ name: trimmed, restricted })
         .eq('masjid_id', MASJID_ID)
-        .eq('name', originalName);
-      if (error) {
+        .eq('name', originalName)
+        .select('name');
+      if (error || !updated || updated.length === 0) {
         const revert = (list: CustomFund[]) =>
           list.map((f) => (f.name === trimmed ? snapshot : f));
         setBuiltin((prev) => revert(prev));
