@@ -8,7 +8,7 @@ import { getPrayerTimes, getAnnouncements, getMasjid, getSpecialSchedules } from
 import { useMasjidProfile } from '../lib/masjidProfile';
 import { hijriDate, gregorianDate } from '../lib/format';
 import { nextPrayerEvent, nextWaqt, formatTime12, countdownParts } from '../lib/prayer';
-import { useBulkSchedule, applyBulkDay, toISODate } from '../lib/bulkSchedule';
+import { useBulkSchedule, buildDayPrayerTimes, applyBulkDay, toISODate } from '../lib/bulkSchedule';
 import type { PrayerTime, SpecialSchedule, Announcement } from '../lib/types';
 
 export default function TvDisplay() {
@@ -20,6 +20,7 @@ export default function TvDisplay() {
   const [masjid, setMasjid] = useState<{ name: string; hijri_offset: number } | null>(null);
   const [offline, setOffline] = useState(false);
   const { profile } = useMasjidProfile();
+  const { loading: scheduleLoading } = useBulkSchedule();
 
   useEffect(() => {
     Promise.all([getPrayerTimes(), getAnnouncements(), getMasjid(), getSpecialSchedules()])
@@ -35,7 +36,7 @@ export default function TvDisplay() {
   const masjidName = profile?.name ?? masjid?.name ?? null;
   const hijriOffset = profile?.hijri_offset ?? masjid?.hijri_offset ?? 0;
 
-  if (!prayerTimes || masjidName === null) {
+  if ((!prayerTimes || (prayerTimes.length === 0 && scheduleLoading)) || masjidName === null) {
     return (
       <div className="flex h-screen items-center justify-center bg-slate-950">
         {offline ? (
@@ -93,13 +94,20 @@ function TvScreen({
   }, []);
   const [, navigate] = useLocation();
 
-  // Override today's timings with the admin's saved 30-day schedule (if one exists for today).
+  // Today's timings: a saved 30-day schedule entry wins; fall back to the
+  // base prayer_times list. When that list is empty (schedule-only setup),
+  // the saved entry itself supplies every prayer shown.
   const { days: savedDays } = useBulkSchedule();
+  const todayISO = toISODate(now);
   const effectiveTimes = useMemo(() => {
-    return savedDays.length ? applyBulkDay(prayerTimes, now, savedDays) : prayerTimes;
+    const today = savedDays.find((d) => d.date === todayISO);
+    if (prayerTimes.length === 0) {
+      return today ? buildDayPrayerTimes(today) : [];
+    }
+    return today ? applyBulkDay(prayerTimes, now, savedDays) : prayerTimes;
     // Recompute when the calendar day changes, not every second.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prayerTimes, savedDays, toISODate(now)]);
+  }, [prayerTimes, savedDays, todayISO]);
 
   const waqts = useMemo(
     () => effectiveTimes.filter((p) => p.kind === 'waqt').sort((a, b) => a.sort - b.sort),

@@ -6,7 +6,7 @@ import { formatINR, formatDate, hijriDate, gregorianDate } from '../lib/format';
 import { FUND_COLORS, CUSTOM_FUND_COLOR } from '../lib/constants';
 import { useFundList, type FundEntry } from '../lib/customFunds';
 import { prayerTimes as mockPrayerTimes } from '../lib/mockData';
-import { useBulkSchedule, applyBulkDay, toISODate } from '../lib/bulkSchedule';
+import { useBulkSchedule, buildDayPrayerTimes, applyBulkDay, toISODate } from '../lib/bulkSchedule';
 import type { Donation, Expense } from '../lib/types';
 
 const fundColor = (fund: string): string =>
@@ -71,7 +71,9 @@ function WelcomeBanner() {
   }, []);
 
   const nextPrayer = useMemo(() => {
-    const times = bulkDays.length ? applyBulkDay(mockPrayerTimes, now, bulkDays) : mockPrayerTimes;
+    const today = bulkDays.find((d) => d.date === toISODate(now));
+    const base = mockPrayerTimes.length ? mockPrayerTimes : today ? buildDayPrayerTimes(today) : [];
+    const times = today && mockPrayerTimes.length ? applyBulkDay(base, now, [today]) : base;
     const waqts = times
       .filter((p) => p.iqamah)
       .map((p) => ({ name: p.prayer, time: p.iqamah! }))
@@ -83,7 +85,7 @@ function WelcomeBanner() {
     }
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [now, toISODate(now)]);
+  }, [now, bulkDays, toISODate(now)]);
 
   const hrs = nextPrayer ? Math.floor(nextPrayer.inMin / 60) : 0;
   const mins = nextPrayer ? nextPrayer.inMin % 60 : 0;

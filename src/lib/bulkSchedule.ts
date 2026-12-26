@@ -163,6 +163,33 @@ export function useBulkSchedule() {
   return { days, loading, save, clear };
 }
 
+// Build the complete prayer-time display list from a single saved day.
+// Used when the base `prayer_times` table is empty — the saved schedule
+// provides every timing shown on the Home Page and TV Display.
+export function buildDayPrayerTimes(day: BulkDay): PrayerTime[] {
+  const isFriday = new Date(day.date + 'T00:00:00').getDay() === 5;
+  const list: Array<[string, PrayerTime['kind'], string, string | null, number]> = [
+    ['Fajr', 'waqt', day.fajr.adhan, day.fajr.iqamah || null, 1],
+    ['Sunrise', 'sunrise', day.sunrise, null, 2],
+    ...(isFriday
+      ? ([["Jumu'ah", 'jumah', day.jumah.adhan, day.jumah.iqamah || null, 3]] as const)
+      : ([['Dhuhr', 'waqt', day.dhuhr.adhan, day.dhuhr.iqamah || null, 3]] as const)),
+    ['Asr', 'waqt', day.asr.adhan, day.asr.iqamah || null, 4],
+    ['Maghrib', 'waqt', day.maghrib.adhan, day.maghrib.iqamah || null, 5],
+    ['Isha', 'waqt', day.isha.adhan, day.isha.iqamah || null, 6],
+  ];
+  return list.map(([prayer, kind, adhan, iqamah, sort]) => ({
+    id: `schedule-${day.date}-${prayer.replace(/[^a-z]/gi, '-').toLowerCase()}`,
+    prayer,
+    kind: (['waqt', 'sunrise', 'jumah'] as const).includes(kind as PrayerTime['kind'])
+      ? (kind as PrayerTime['kind'])
+      : 'waqt',
+    adhan,
+    iqamah,
+    sort,
+  }));
+}
+
 // Overlay saved database rows onto generated defaults: saved timings win
 // for any date they cover.
 export function mergeSavedDays(base: BulkDay[], saved: BulkDay[]): BulkDay[] {
