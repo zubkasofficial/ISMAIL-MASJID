@@ -163,6 +163,14 @@ export function useBulkSchedule() {
   return { days, loading, save, clear };
 }
 
+// Overlay saved database rows onto generated defaults: saved timings win
+// for any date they cover.
+export function mergeSavedDays(base: BulkDay[], saved: BulkDay[]): BulkDay[] {
+  if (!saved.length) return base;
+  const savedByDate = new Map(saved.map((d) => [d.date, d]));
+  return base.map((d) => savedByDate.get(d.date) ?? d);
+}
+
 export function toISODate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

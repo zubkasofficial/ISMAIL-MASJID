@@ -14,7 +14,7 @@ import {
 import { hijriDate, gregorianDate } from '../lib/format';
 import { formatTime12 } from '../lib/prayer';
 import {
-  generateBulkRows, toISODate, useBulkSchedule, type BulkDay,
+  generateBulkRows, mergeSavedDays, toISODate, useBulkSchedule, type BulkDay,
 } from '../lib/bulkSchedule';
 import type { PrayerTime, SpecialSchedule, Announcement } from '../lib/types';
 
@@ -366,14 +366,27 @@ function BulkScheduleTab({
   const [numDays, setNumDays] = useState(30);
   const [saving, setSaving] = useState(false);
   const [clearing, setClearing] = useState(false);
-  const [rows, setRows] = useState<BulkDay[]>(() =>
-    generateBulkRows(toISODate(new Date()), 30, waqts, jumah, sunrise),
-  );
+  const [rows, setRows] = useState<BulkDay[] | null>(null);
   const [editingDate, setEditingDate] = useState<string | null>(null);
   const [draft, setDraft] = useState<BulkDay | null>(null);
 
+  // Wait for the saved schedule to load, then show saved rows on top of the
+  // generated defaults so a refresh displays database timings, not blanks.
+  const ready = !saved.loading;
+  useEffect(() => {
+    if (!ready) return;
+    setRows(mergeSavedDays(
+      generateBulkRows(startDate, numDays, waqts, jumah, sunrise),
+      saved.days,
+    ));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, saved.days, startDate, numDays]);
+
   function regenerate(start: string, count: number) {
-    setRows(generateBulkRows(start, count, waqts, jumah, sunrise));
+    setRows(mergeSavedDays(
+      generateBulkRows(start, count, waqts, jumah, sunrise),
+      saved.days,
+    ));
   }
 
   function startEdit(day: BulkDay) {
@@ -382,13 +395,14 @@ function BulkScheduleTab({
   }
 
   function saveEdit() {
-    if (!draft) return;
-    setRows((prev) => prev.map((d) => (d.date === editingDate ? draft : d)));
+    if (!draft || !rows) return;
+    setRows(rows.map((d) => (d.date === editingDate ? draft : d)));
     setEditingDate(null);
     setDraft(null);
   }
 
   async function saveSchedule() {
+    if (!rows) return;
     setSaving(true);
     try {
       await saved.save(rows);
@@ -450,7 +464,7 @@ function BulkScheduleTab({
             <button className="btn-secondary" onClick={clearSchedule} disabled={clearing || saved.days.length === 0}>
               <Trash2 className="h-4 w-4" /> {clearing ? 'Clearing...' : 'Clear Saved'}
             </button>
-            <button className="btn-primary" onClick={saveSchedule} disabled={saving}>
+            <button className="btn-primary" onClick={saveSchedule} disabled={saving || !rows}>
               <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save 30-Day Schedule'}
             </button>
           </div>
@@ -464,8 +478,15 @@ function BulkScheduleTab({
       <div className="card overflow-hidden">
         <div className="border-b border-ivory-200 px-5 py-4">
           <h3 className="font-semibold text-slate-800">Schedule Preview</h3>
-          <p className="text-xs text-slate-400">Edit any date's timings before saving, if needed.</p>
+          <p className="text-xs text-slate-400">
+            {rows ? "Edit any date's timings before saving, if needed." : 'Loading your saved schedule...'}
+          </p>
         </div>
+        {!rows ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="h-6 w-6 animate-spin text-brand-700" />
+          </div>
+        ) : (
         <div className="max-h-[32rem] overflow-y-auto">
           <table className="w-full">
             <thead className="sticky top-0 z-10 bg-ivory-50 shadow-[0_1px_0_0_#e7e5e4]">
@@ -575,6 +596,7 @@ function BulkScheduleTab({
             </tbody>
           </table>
         </div>
+        )}
       </div>
     </div>
   );
