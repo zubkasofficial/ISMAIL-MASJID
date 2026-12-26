@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Moon, Sunrise, CalendarClock, Megaphone, Plus, Trash2, Save, CalendarDays,
-  TriangleAlert as AlertTriangle, Loader as Loader2, Check, Pencil, X, Monitor,
+  TriangleAlert as AlertTriangle, Loader as Loader2, Check, Pencil, X, Monitor, Copy,
 } from 'lucide-react';
 import { PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';
@@ -232,6 +232,18 @@ function DailyTab({
         </div>
       </div>
 
+      {waqts.length === 0 && extras.length === 0 ? (
+        <div className="card p-10 text-center">
+          <CalendarClock className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+          <p className="font-medium text-slate-600">No daily timings saved yet</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+            The Daily Schedule is intentionally left blank. Set your timings in the 30-Day
+            Schedule tab — enter one date and use "Copy to All" to fill every day, then save.
+            The Home Page and TV Display follow that saved schedule.
+          </p>
+        </div>
+      ) : (
+      <>
       <div className="card overflow-hidden">
         <div className="border-b border-ivory-200 px-5 py-4">
           <h3 className="font-semibold text-slate-800">Daily Waqt Timings</h3>
@@ -242,7 +254,7 @@ function DailyTab({
               <tr>
                 <th className="table-th">Prayer</th>
                 <th className="table-th">Adhan</th>
-                <th className="table-th">Iqamah</th>
+                <th className="table-th">Jamath</th>
                 <th className="table-th text-right">Actions</th>
               </tr>
             </thead>
@@ -338,6 +350,8 @@ function DailyTab({
           })}
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }
@@ -346,7 +360,7 @@ function DailyTab({
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MIDDAY_FIELDS: { key: 'dhuhr' | 'jumah'; sub: [string, string] }[] = [
-  { key: 'dhuhr', sub: ['Adhan', 'Iqamah'] },
+  { key: 'dhuhr', sub: ['Adhan', 'Jamath'] },
   { key: 'jumah', sub: ['Adhan', 'Khutbah'] },
 ];
 
@@ -399,6 +413,23 @@ function BulkScheduleTab({
     setRows(rows.map((d) => (d.date === editingDate ? draft : d)));
     setEditingDate(null);
     setDraft(null);
+  }
+
+  // Copies this day's Adhan & Jamath to every row in the preview.
+  // Fridays keep their own Jumu'ah Adhan & Jamath if already set.
+  function copyToAll() {
+    if (!draft || !rows) return;
+    setRows(
+      rows.map((d) => {
+        const fridayHasJumah =
+          new Date(d.date + 'T00:00:00').getDay() === 5 &&
+          !!(d.jumah.adhan || d.jumah.iqamah);
+        return fridayHasJumah
+          ? { ...d, fajr: { ...draft.fajr }, asr: { ...draft.asr }, maghrib: { ...draft.maghrib }, isha: { ...draft.isha }, sunrise: draft.sunrise }
+          : { ...d, fajr: { ...draft.fajr }, dhuhr: { ...draft.dhuhr }, asr: { ...draft.asr }, maghrib: { ...draft.maghrib }, isha: { ...draft.isha }, sunrise: draft.sunrise };
+      }),
+    );
+    toast('success', "Copied this date's Adhan & Jamath to all days. Fridays kept their Jumu'ah timings.");
   }
 
   async function saveSchedule() {
@@ -479,7 +510,7 @@ function BulkScheduleTab({
         <div className="border-b border-ivory-200 px-5 py-4">
           <h3 className="font-semibold text-slate-800">Schedule Preview</h3>
           <p className="text-xs text-slate-400">
-            {rows ? "Edit any date's timings before saving, if needed." : 'Loading your saved schedule...'}
+            {rows ? "Edit any date's timings, then Copy to All to fill every day before saving." : 'Loading your saved schedule...'}
           </p>
         </div>
         {!rows ? (
@@ -523,7 +554,11 @@ function BulkScheduleTab({
                       <td className="table-td whitespace-nowrap font-mono text-xs">{day.date}</td>
                       <td className="table-td">{DAY_LABELS[date.getDay()]}</td>
                       <td className="table-td">
-                        {timeField(draft.fajr.adhan, (v) => setDraft({ ...draft, fajr: { ...draft.fajr, adhan: v } }))}
+                        <div className="flex items-center gap-1">
+                          {timeField(draft.fajr.adhan, (v) => setDraft({ ...draft, fajr: { ...draft.fajr, adhan: v } }))}
+                          {timeField(draft.fajr.iqamah, (v) => setDraft({ ...draft, fajr: { ...draft.fajr, iqamah: v } }))}
+                        </div>
+                        <p className="mt-0.5 text-[10px] text-slate-400">Adhan / Jamath</p>
                       </td>
                       {MIDDAY_FIELDS.filter((f) => f.key === (isFriday ? 'jumah' : 'dhuhr')).map(({ key, sub }) => (
                         <td key={key} className="table-td">
@@ -535,19 +570,38 @@ function BulkScheduleTab({
                         </td>
                       ))}
                       <td className="table-td">
-                        {timeField(draft.asr.adhan, (v) => setDraft({ ...draft, asr: { ...draft.asr, adhan: v } }))}
+                        <div className="flex items-center gap-1">
+                          {timeField(draft.asr.adhan, (v) => setDraft({ ...draft, asr: { ...draft.asr, adhan: v } }))}
+                          {timeField(draft.asr.iqamah, (v) => setDraft({ ...draft, asr: { ...draft.asr, iqamah: v } }))}
+                        </div>
+                        <p className="mt-0.5 text-[10px] text-slate-400">Adhan / Jamath</p>
                       </td>
                       <td className="table-td">
-                        {timeField(draft.maghrib.adhan, (v) => setDraft({ ...draft, maghrib: { ...draft.maghrib, adhan: v } }))}
+                        <div className="flex items-center gap-1">
+                          {timeField(draft.maghrib.adhan, (v) => setDraft({ ...draft, maghrib: { ...draft.maghrib, adhan: v } }))}
+                          {timeField(draft.maghrib.iqamah, (v) => setDraft({ ...draft, maghrib: { ...draft.maghrib, iqamah: v } }))}
+                        </div>
+                        <p className="mt-0.5 text-[10px] text-slate-400">Adhan / Jamath</p>
                       </td>
                       <td className="table-td">
-                        {timeField(draft.isha.adhan, (v) => setDraft({ ...draft, isha: { ...draft.isha, adhan: v } }))}
+                        <div className="flex items-center gap-1">
+                          {timeField(draft.isha.adhan, (v) => setDraft({ ...draft, isha: { ...draft.isha, adhan: v } }))}
+                          {timeField(draft.isha.iqamah, (v) => setDraft({ ...draft, isha: { ...draft.isha, iqamah: v } }))}
+                        </div>
+                        <p className="mt-0.5 text-[10px] text-slate-400">Adhan / Jamath</p>
                       </td>
                       <td className="table-td">
                         {timeField(draft.sunrise, (v) => setDraft({ ...draft, sunrise: v }))}
                       </td>
                       <td className="table-td text-right">
                         <div className="flex justify-end gap-1">
+                          <button
+                            className="btn-secondary !py-1.5 text-xs"
+                            title="Copy this date's Adhan & Jamath to all days"
+                            onClick={copyToAll}
+                          >
+                            <Copy className="h-3.5 w-3.5" /> Copy to All
+                          </button>
                           <button className="rounded-lg p-2 text-brand-700 hover:bg-brand-50" title="Save" onClick={saveEdit}>
                             <Check className="h-4 w-4" />
                           </button>
@@ -567,7 +621,7 @@ function BulkScheduleTab({
                   <tr key={day.date} className={`hover:bg-ivory-50 ${isFriday ? 'bg-brand-50/40' : ''}`}>
                     <td className="table-td whitespace-nowrap font-mono text-xs">{day.date}</td>
                     <td className="table-td">{DAY_LABELS[date.getDay()]}</td>
-                    <td className="table-td whitespace-nowrap">{formatTime12(day.fajr.iqamah || day.fajr.adhan)}</td>
+                    <td className="table-td whitespace-nowrap">{formatTime12(day.fajr.adhan)} / {formatTime12(day.fajr.iqamah)}</td>
                     <td className="table-td whitespace-nowrap">
                       {isFriday ? (
                         <span className="badge bg-brand-700 text-white">
@@ -577,9 +631,9 @@ function BulkScheduleTab({
                         <>{formatTime12(day.dhuhr.adhan)} / {formatTime12(day.dhuhr.iqamah)}</>
                       )}
                     </td>
-                    <td className="table-td whitespace-nowrap">{formatTime12(day.asr.adhan)}</td>
-                    <td className="table-td whitespace-nowrap">{formatTime12(day.maghrib.adhan)}</td>
-                    <td className="table-td whitespace-nowrap">{formatTime12(day.isha.adhan)}</td>
+                    <td className="table-td whitespace-nowrap">{formatTime12(day.asr.adhan)} / {formatTime12(day.asr.iqamah)}</td>
+                    <td className="table-td whitespace-nowrap">{formatTime12(day.maghrib.adhan)} / {formatTime12(day.maghrib.iqamah)}</td>
+                    <td className="table-td whitespace-nowrap">{formatTime12(day.isha.adhan)} / {formatTime12(day.isha.iqamah)}</td>
                     <td className="table-td whitespace-nowrap">{formatTime12(day.sunrise)}</td>
                     <td className="table-td text-right">
                       <button

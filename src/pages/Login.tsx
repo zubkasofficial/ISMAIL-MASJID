@@ -296,7 +296,7 @@ export default function Login() {
             {
               icon: Tv,
               title: 'Live Prayer Times & Smart TV Display',
-              desc: 'A public countdown display with adhan, iqamah, and announcements.',
+              desc: 'A public countdown display with adhan, jamath, and announcements.',
             },
           ].map(({ icon: Icon, title, desc }) => (
             <li key={title} className="flex items-start gap-3">

@@ -246,7 +246,7 @@ function TvScreen({
                     </div>
                     <div className={`flex items-center justify-between border-t pt-2 ${isNext ? 'border-white/20' : 'border-ivory-200'}`}>
                       <span className={`text-xs font-medium uppercase tracking-wide ${isNext ? 'text-white/70' : textSub}`}>
-                        Iqamah
+                        Jamath
                       </span>
                       <span className={`text-2xl font-bold ${isNext ? 'text-white' : 'text-brand-600'}`}>
                         {formatTime12(p.iqamah)}

@@ -107,7 +107,7 @@ function WelcomeBanner() {
               <Clock className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Next Iqamah</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Next Jamath</p>
               <p className="text-sm font-semibold text-slate-800">
                 {nextPrayer.name} — {nextPrayer.time}
                 <span className="ml-2 font-normal text-slate-500">in {hrs}h {mins}m</span>
